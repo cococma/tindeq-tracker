@@ -59,6 +59,42 @@ def update_item(conn, item_id, item):
     return updated
 
 
+def link_entry(conn, item_id, entry_id):
+    with conn.cursor() as cur:
+        cur.execute("UPDATE planned_items SET journal_entry_id = %s, updated_at = NOW() WHERE id = %s",
+                    (entry_id, item_id))
+    conn.commit()
+
+
+def link_session(conn, item_id, session_id):
+    """Mark a planned item done by a captured Tindeq session. With "both hands"
+    capture two sessions arrive; the first one keeps the link."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE planned_items SET session_id = COALESCE(session_id, %s), updated_at = NOW() WHERE id = %s",
+            (session_id, item_id),
+        )
+    conn.commit()
+
+
+def unlink(conn, item_id):
+    """Un-do a planned item. Returns the journal entry it pointed at (the
+    caller decides whether to delete it); Tindeq sessions are never deleted here."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE planned_items p SET journal_entry_id = NULL, session_id = NULL, updated_at = NOW()
+            FROM (SELECT id, journal_entry_id FROM planned_items WHERE id = %s) old
+            WHERE p.id = old.id
+            RETURNING old.journal_entry_id
+            """,
+            (item_id,),
+        )
+        row = cur.fetchone()
+    conn.commit()
+    return row[0] if row else None
+
+
 def delete_item(conn, item_id):
     with conn.cursor() as cur:
         cur.execute("DELETE FROM planned_items WHERE id = %s", (item_id,))
@@ -189,6 +225,8 @@ def apply_proposal(conn, item_ops, block_ops):
 
 def month_facts(conn, start, end):
     """Per-day markers of what actually happened, for the calendar grid.
+    Sessions and entries that complete a planned item are left out: the grid
+    draws those as the (filled) planned item instead.
 
     Returns {date: {"hangboard": n, "entry_types": [..], "checkin": bool, "weight": bool}}.
     """
@@ -199,14 +237,24 @@ def month_facts(conn, start, end):
 
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
-            "SELECT started_at::date AS d, COUNT(*) AS n FROM sessions WHERE started_at::date BETWEEN %s AND %s GROUP BY 1",
+            """
+            SELECT started_at::date AS d, COUNT(*) AS n FROM sessions s
+            WHERE started_at::date BETWEEN %s AND %s
+              AND NOT EXISTS (SELECT 1 FROM planned_items p WHERE p.session_id = s.id)
+            GROUP BY 1
+            """,
             (start, end),
         )
         for r in cur.fetchall():
             day(r["d"])["hangboard"] = r["n"]
 
         cur.execute(
-            "SELECT entry_date AS d, entry_type FROM journal_entries WHERE entry_date BETWEEN %s AND %s ORDER BY id",
+            """
+            SELECT entry_date AS d, entry_type FROM journal_entries e
+            WHERE entry_date BETWEEN %s AND %s
+              AND NOT EXISTS (SELECT 1 FROM planned_items p WHERE p.journal_entry_id = e.id)
+            ORDER BY id
+            """,
             (start, end),
         )
         for r in cur.fetchall():

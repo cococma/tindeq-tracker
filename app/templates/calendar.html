@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Calendar · TrainingJournal{% endblock %}
+{% block heading %}
+<div class="cal-header">
+    <h1 class="page-title">{{ month_label }}</h1>
+    <a class="btn" href="{{ prev_url }}" title="previous month">‹</a>
+    <a class="btn" href="/calendar">Today</a>
+    <a class="btn" href="{{ next_url }}" title="next month">›</a>
+</div>
+<p class="page-sub">Click a day to see what you did and plan what's next.</p>
+{% endblock %}
+
 {% block content %}
+{% from "_plan.html" import plan_line with context %}
 {% set cal_url = "/calendar?year=" ~ year ~ "&month=" ~ month %}
 {% set day_url = cal_url ~ "&day=" ~ selected.isoformat() if selected else cal_url %}
 
@@ -62,14 +73,6 @@
 </div>
 {% endmacro %}
 
-<h1>Calendar</h1>
-
-<div class="cal-header">
-    <a class="btn" href="{{ prev_url }}">‹</a>
-    <span class="cal-title">{{ month_label }}</span>
-    <a class="btn" href="{{ next_url }}">›</a>
-    <a class="btn" href="/calendar">today</a>
-</div>
 
 <div class="cal-days cal-weekdays">
     {% for wd in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}
@@ -101,20 +104,18 @@
                 {% if f.weight %}<span class="cal-mark kind-weight" title="weight logged">kg</span>{% endif %}
             </div>
             {% endif %}
-            {% for p in planned_by_day.get(d, []) %}
-            {% if p.prescription %}
-            {# Inside the day link, so steal the click rather than nesting an <a>. #}
-            <div class="cal-plan cal-plan-go" title="{{ rx_summary(p.prescription) }} — click to set up capture"
-                 onclick="event.preventDefault(); event.stopPropagation(); location.href='/capture?plan={{ p.id }}'">▶ {{ p.title }}</div>
-            {% else %}
-            <div class="cal-plan" title="{{ p.details or '' }}">▸ {{ p.title }}</div>
-            {% endif %}
-            {% endfor %}
+            {% for p in planned_by_day.get(d, []) %}{{ plan_line(p, today) }}{% endfor %}
         </a>
         {% endfor %}
     </div>
 </div>
 {% endfor %}
+<div class="legend cal-legend">
+    {% for kind, label in [("hangboard", "hangboard"), ("climbing", "climbing"), ("workout", "workout"), ("checkin", "check-in"), ("weight", "weigh-in")] %}
+    <span class="cal-mark kind-{{ kind }}">{{ label }}</span>
+    {% endfor %}
+    <span class="cal-mark ring">planned (click the ring to log it done)</span>
+</div>
 
 {% if selected %}
 <div class="panel cal-detail">
@@ -187,12 +188,30 @@
     <h3>Plan</h3>
     {% for p in detail.planned %}
     <div class="timeline-head">
-        <span class="badge kind-{{ 'note' if p.item_type in ('rest', 'other') else p.item_type }}">{{ p.item_type }}</span>
+        <span class="badge kind-{{ p.item_type }}">{{ p.item_type }}</span>
         <strong>{{ p.title }}</strong>
         {% if p.source == "coach" %}<span class="badge" title="added by the coach">coach</span>{% endif %}
+        {% if p.journal_entry_id or p.session_id %}<span class="badge done-badge">done</span>{% endif %}
         <span class="timeline-actions">
-            {% if p.prescription %}
-            <a class="plan-start" href="/capture?plan={{ p.id }}">▶ start in capture</a>
+            {% if p.session_id %}
+            <a href="/sessions/{{ p.session_id }}">view session</a>
+            {% elif p.journal_entry_id %}
+            <a href="/journal/{{ p.journal_entry_id }}/edit?next={{ day_url | urlencode }}">add details</a>
+            {% endif %}
+            {% if p.journal_entry_id or p.session_id %}
+            <form method="post" action="/plan/{{ p.id }}/undo" style="display:inline"
+                  onsubmit="return confirm('{{ 'Mark as not done? The journal entry logged from it will be deleted.' if p.journal_entry_id else 'Mark as not done? The Tindeq session is kept.' }}')">
+                <input type="hidden" name="next" value="{{ day_url }}">
+                <button type="submit" class="linklike">undo</button>
+            </form>
+            {% elif p.item_type != "rest" and p.plan_date <= today %}
+            {% if p.prescription %}<a class="plan-start" href="/capture?plan={{ p.id }}">Start in capture →</a>{% endif %}
+            <form method="post" action="/plan/{{ p.id }}/done" style="display:inline">
+                <input type="hidden" name="next" value="{{ day_url }}">
+                <button type="submit" class="small-btn">Mark done</button>
+            </form>
+            {% elif p.prescription %}
+            <a class="plan-start" href="/capture?plan={{ p.id }}">Start in capture →</a>
             {% endif %}
             <form method="post" action="/plan/{{ p.id }}/delete" style="display:inline"
                   onsubmit="return confirm('Remove this planned item?')">
@@ -260,7 +279,7 @@
         {{ rx_fields(none) }}
         <div class="field">
             <label>&nbsp;</label>
-            <button type="submit">＋ Add to plan</button>
+            <button type="submit" class="primary">Add to plan</button>
         </div>
     </form>
 </div>
@@ -299,7 +318,7 @@
         </div>
     </form>
     {% else %}
-    <p class="muted">No training blocks yet — a block is a labeled date range (e.g. “Strength · 4 weeks”) drawn across the calendar.</p>
+    <p class="muted">No training blocks yet. A block is a named date range, like “Strength · 4 weeks”, drawn across the calendar.</p>
     {% endfor %}
     <h3>New block</h3>
     <form method="post" action="/plan/blocks/new" class="capture-form">
@@ -322,7 +341,7 @@
         </div>
         <div class="field">
             <label>&nbsp;</label>
-            <button type="submit">＋ Add block</button>
+            <button type="submit" class="primary">Add block</button>
         </div>
     </form>
 </details>

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Session {{ session.id }} · TrainingJournal{% endblock %}
-{% block content %}
-<h1>
-    {{ exercise_labels.get(session.exercise_type, session.exercise_type) }}
-    <span class="muted">· {{ session.started_at.strftime("%A %b %d %Y, %H:%M") }}</span>
-</h1>
+{% block heading %}
+<h1 class="page-title">{{ exercise_labels.get(session.exercise_type, session.exercise_type) }}</h1>
+<p class="page-sub">{{ session.started_at.strftime("%A %b %d %Y, %H:%M") }} · <a href="/capture">back to capture</a></p>
+{% endblock %}
 
+{% block content %}
 <p>
-    <span class="badge">{{ grip_labels.get(session.grip_type, session.grip_type) }}</span>
+    <span class="badge kind-hangboard">{{ grip_labels.get(session.grip_type, session.grip_type) }}</span>
     <span class="badge">{{ session.hand }} hand</span>
     <span class="badge">{{ session.edge_depth_mm }}mm edge</span>
     {% if session.on_seconds %}

@@ -1,7 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Journal · TrainingJournal{% endblock %}
+{% block heading %}
+<h1 class="page-title">Journal</h1>
+<p class="page-sub">
+    {% if wellness_today %}Today's check-in is saved. Change it below any time today.
+    {% else %}No check-in yet today. It takes ten seconds and the coach reads it.{% endif %}
+</p>
+{% endblock %}
+
 {% block content %}
-<h1>Journal</h1>
 
 <!-- ── Wellness quick-entry ── -->
 <div class="panel">
@@ -45,10 +52,10 @@
 </div>
 
 <!-- ── Climbing ── -->
-<h2>Climbing <a class="btn" style="float:right" href="/journal/new?type=climbing">＋ Log climbing session</a></h2>
+<h2>Climbing <span class="actions"><a class="btn primary" href="/journal/new?type=climbing">Log a climbing session</a></span></h2>
 
 <h3>Volume by grade, per week</h3>
-<p class="muted">Sends only; stacked by grade (darker = harder).</p>
+<p class="muted small">Sends only, stacked by grade. Darker means harder.</p>
 <div id="volume" class="chart"></div>
 
 <h3>Max grade sent</h3>
@@ -76,7 +83,7 @@ function isoWeekStart(d) {
     const volEl = document.getElementById("volume");
     const maxEl = document.getElementById("maxgrade");
     if (!climbs.length) {
-        TJ.empty(volEl, "No climbs logged yet — log a climbing session above.");
+        TJ.empty(volEl, "No climbs logged yet. Log a session above and your grades show up here.");
         TJ.empty(maxEl, "No climbs logged yet.");
         return;
     }
@@ -101,7 +108,7 @@ function isoWeekStart(d) {
         name: g,
         x: weeks,
         y: weeks.map(w => sends.filter(c => c.grade === g && isoWeekStart(c.entry_date) === w).length),
-        marker: { color: ramp(i, grades.length), line: { color: TJ.surface, width: 2 } },
+        marker: { color: ramp(i, grades.length), cornerradius: 3, line: { color: TJ.surface, width: 2 } },
         hovertemplate: `${g}: %{y}<extra></extra>`,
     }));
     Plotly.newPlot(volEl, volTraces, TJ.layout({

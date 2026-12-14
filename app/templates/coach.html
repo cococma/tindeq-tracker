@@ -1,13 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Coach · TrainingJournal{% endblock %}
+{% block heading %}
+<h1 class="page-title">Coach</h1>
+<p class="page-sub">Reads your recent sessions, check-ins and plan before it answers. It can suggest calendar changes you apply with one click.</p>
+{% endblock %}
+
 {% block content %}
-<h1>Coach</h1>
 
 <!-- ── Today's recommendation ── -->
 <div class="panel">
     <h3 style="margin-top:0">What should I do today?</h3>
-    <div class="sync-row">
-        <input id="constraint" style="flex:1" placeholder="optional constraints — e.g. 'only 45 minutes, at home, skin is thin'">
+    <div class="input-row">
+        <input id="constraint" placeholder="Anything to work around? e.g. only 45 minutes, at home, skin is thin">
         <button id="ask" class="primary">Ask the coach</button>
     </div>
     <div id="rec-output" class="coach-output" hidden></div>
@@ -15,21 +19,22 @@
 
 <!-- ── Chat ── -->
 <div class="panel">
-    <h3 style="margin-top:0">Chat
-        <button id="new-chat" class="linklike" style="margin-left:1rem">new conversation</button>
+    <div class="chat-head">
+        <h3>Chat</h3>
+        <button id="new-chat" class="linklike">New conversation</button>
         {% if conversations %}
-        <select id="conv-select" style="margin-left:1rem">
-            <option value="">— open previous —</option>
+        <select id="conv-select">
+            <option value="">Open a previous chat…</option>
             {% for c in conversations %}
             <option value="{{ c.id }}">{{ c.title or "Conversation " ~ c.id }} ({{ c.n_messages }})</option>
             {% endfor %}
         </select>
         {% endif %}
-    </h3>
+    </div>
     <div id="chat-log" class="chat-log"></div>
-    <div class="sync-row">
-        <input id="chat-input" style="flex:1" placeholder="ask about training, fatigue, planning…">
-        <button id="send">Send</button>
+    <div class="input-row">
+        <input id="chat-input" placeholder="Ask about training, fatigue, planning…">
+        <button id="send" class="primary">Send</button>
     </div>
 </div>
 

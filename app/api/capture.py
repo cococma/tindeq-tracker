@@ -26,6 +26,7 @@ class CaptureConfig(BaseModel):
     no_record: bool = False
     notes: Optional[str] = None
     simulate: bool = False  # dev: synthetic force source instead of BLE
+    plan_item_id: Optional[int] = None  # started from /capture?plan=<id>: mark that item done
 
 
 @router.post("/capture/start")

@@ -1,19 +1,21 @@
 """Server-rendered HTML pages."""
 
+import json
+from datetime import date, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-
-import json
 
 from app.api.deps import db
 from app.constants import (
     BASELINE_DEFAULTS, EXERCISE_DEFAULTS, EXERCISE_OPTIONS, GRIP_OPTIONS,
     HAND_OPTIONS,
 )
+from app.repos import coach as coach_repo
 from app.repos import metrics as metrics_repo
 from app.repos import plan as plan_repo
 from app.repos import tindeq as repo
-from app.services import renpho_sync
+from app.services import prescription, renpho_sync
 
 router = APIRouter(include_in_schema=False)
 
@@ -32,6 +34,7 @@ def render(request: Request, name: str, **ctx):
         request=request,
         exercise_labels=EXERCISE_LABELS,
         grip_labels=GRIP_LABELS,
+        rx_summary=prescription.summary,
     )
     resp = _templates(request).TemplateResponse(request, name, ctx)
     # Pages must never be served from browser cache — Chrome restores closed
@@ -40,10 +43,56 @@ def render(request: Request, name: str, **ctx):
     return resp
 
 
+def _ordinal(n):
+    suffix = "th" if 11 <= n % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _week_overview(conn, today):
+    """This week (Mon–Sun) as the dashboard shows it: planned items and what
+    was actually done per day, plus the next planned session after today."""
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+    planned = plan_repo.list_items(conn, week_start, week_end)
+    facts = plan_repo.month_facts(conn, week_start, week_end)
+
+    days = []
+    for i in range(7):
+        d = week_start + timedelta(days=i)
+        f = facts.get(d) or {}
+        done = ["hangboard"] * f.get("hangboard", 0)
+        done += [t for t in f.get("entry_types", []) if t != "note"]
+        # Planned items logged as done (their entry/session is left out of facts).
+        done += [p["item_type"] for p in planned
+                 if p["plan_date"] == d and (p["journal_entry_id"] or p["session_id"])
+                 and p["item_type"] != "rest"]
+        days.append({
+            "date": d,
+            "planned": [p for p in planned if p["plan_date"] == d],
+            "done": done,
+        })
+
+    upcoming = plan_repo.list_items(conn, today + timedelta(days=1), today + timedelta(days=21))
+    return {
+        "days": days,
+        "today_items": [p for p in planned if p["plan_date"] == today],
+        "training_today": [p for p in planned if p["plan_date"] == today and p["item_type"] != "rest"],
+        "next_item": next((p for p in upcoming if p["item_type"] != "rest"), None),
+        "planned_count": sum(1 for p in planned if p["item_type"] != "rest"),
+        "done_count": sum(len(d["done"]) for d in days),
+    }
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, msg: str = "", conn=Depends(db)):
+    today = date.today()
+    recs = coach_repo.list_recommendations(conn, limit=1)
     return render(
         request, "dashboard.html",
+        today=today,
+        today_label=f"{today.strftime('%A')} the {_ordinal(today.day)}",
+        week=_week_overview(conn, today),
+        latest_rec=recs[0] if recs else None,
         stats=repo.dashboard_stats(conn),
         latest=metrics_repo.latest_metrics(conn),
         sync_state=metrics_repo.get_sync_state(conn, "renpho"),

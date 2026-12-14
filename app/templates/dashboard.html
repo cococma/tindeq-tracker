@@ -1,94 +1,196 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · TrainingJournal{% endblock %}
+
+{% block heading %}
+{% set training_today = week.training_today %}
+<h1 class="page-title">
+    {%- if training_today %}Training day, {% elif week.today_items %}Rest day, {% endif -%}
+    {{ today_label }}
+</h1>
+<p class="page-sub">
+    {% if training_today %}
+        Today: {% for p in training_today %}<b>{{ p.title }}</b>{{ " (done)" if p.journal_entry_id or p.session_id }}{{ ", " if not loop.last }}{% endfor %}
+        {% if training_today[0].prescription and not (training_today[0].session_id or training_today[0].journal_entry_id) %}· <a href="/capture?plan={{ training_today[0].id }}">set up capture</a>{% endif %}
+    {% elif week.planned_count %}
+        {{ week.planned_count }} session{{ "s" if week.planned_count != 1 }} planned this week
+    {% else %}
+        Nothing planned this week · <a href="/calendar">plan something</a>
+    {% endif %}
+    {% if week.next_item %}
+        · next is <b>{{ week.next_item.title }} on {{ week.next_item.plan_date.strftime("%A") if (week.next_item.plan_date - today).days < 7 else week.next_item.plan_date.strftime("%b %d") }}</b>
+    {% endif %}
+</p>
+{% endblock %}
+
 {% block content %}
-<h1>Dashboard</h1>
+{% from "_plan.html" import plan_line with context %}
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 
-{% if msg %}<div class="panel">{{ msg }}</div>{% endif %}
-
-<div class="tiles">
-    <div class="tile">
-        <div class="label">Sessions this week</div>
-        <div class="value">{{ stats.sessions_this_week or 0 }}</div>
-    </div>
-    <div class="tile">
-        <div class="label">Peak this week</div>
-        <div class="value">{{ "%.1f"|format(stats.peak_this_week_kg) if stats.peak_this_week_kg else "—" }} <span class="unit">kg</span></div>
-    </div>
-    <div class="tile">
+<div class="stats">
+    <div class="stat">
         <div class="label">All-time peak</div>
-        <div class="value">{{ "%.1f"|format(stats.all_time_peak_kg) if stats.all_time_peak_kg else "—" }} <span class="unit">kg</span></div>
+        <div class="value">{% if stats.all_time_peak_kg %}{{ "%.1f"|format(stats.all_time_peak_kg) }}<small>kg</small>{% else %}—{% endif %}</div>
+        <div class="spark" id="spark-peak"></div>
     </div>
-    <div class="tile">
+    <div class="stat">
+        <div class="label">This week</div>
+        <div class="value">{{ week.done_count }}<small>{{ "of %d sessions"|format(week.planned_count) if week.planned_count else ("session" if week.done_count == 1 else "sessions") }}</small></div>
+        {% if week.planned_count %}
+        <div class="segs" title="{{ week.done_count }} done of {{ week.planned_count }} planned">
+            {% for i in range(week.planned_count) %}<i class="{{ 'on' if i < week.done_count }}"></i>{% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    {% for key, label, unit, spark in [("weight_kg", "Weight", "kg", "spark-weight"), ("body_fat_pct", "Body fat", "%", "spark-fat")] %}
+    <div class="stat">
+        <div class="label">{{ label }}{% if latest.get(key) %} <span class="small">· {{ latest[key].recorded_at.strftime("%b %d") }}</span>{% endif %}</div>
+        <div class="value">{% if latest.get(key) %}{{ "%.1f"|format(latest[key].value) }}<small>{{ unit }}</small>{% else %}—{% endif %}</div>
+        <div class="spark" id="{{ spark }}"></div>
+    </div>
+    {% endfor %}
+</div>
+<div class="stats minor">
+    <div class="stat">
+        <div class="label">Peak this week</div>
+        <div class="value">{% if stats.peak_this_week_kg %}{{ "%.1f"|format(stats.peak_this_week_kg) }}<small>kg</small>{% else %}—{% endif %}</div>
+    </div>
+    <div class="stat">
         <div class="label">Total sessions</div>
         <div class="value">{{ stats.total_sessions or 0 }}</div>
     </div>
-</div>
-
-<div class="tiles">
-    {% for key, label, unit in [("weight_kg", "Weight", "kg"), ("body_fat_pct", "Body fat", "%"), ("muscle_mass_kg", "Muscle mass", "kg"), ("bmi", "BMI", "")] %}
-    <div class="tile">
+    {% for key, label, unit in [("muscle_mass_kg", "Muscle mass", "kg"), ("bmi", "BMI", "")] %}
+    <div class="stat">
         <div class="label">{{ label }}</div>
-        <div class="value">
-            {% if latest.get(key) %}{{ "%.1f"|format(latest[key].value) }} <span class="unit">{{ unit }}</span>
-            {% else %}—{% endif %}
-        </div>
-        {% if latest.get(key) %}<div class="muted" style="font-size:0.72rem">{{ latest[key].recorded_at.strftime("%b %d") }}</div>{% endif %}
+        <div class="value">{% if latest.get(key) %}{{ "%.1f"|format(latest[key].value) }}<small>{{ unit }}</small>{% else %}—{% endif %}</div>
     </div>
     {% endfor %}
 </div>
 
+{% set training_today = week.training_today %}
+<!-- ── This week ── -->
+<h2>This week <a class="actions" href="/calendar">calendar →</a></h2>
+<div class="week-strip">
+    {% for d in week.days %}
+    <a href="/calendar?year={{ d.date.year }}&month={{ d.date.month }}&day={{ d.date.isoformat() }}"
+       class="{{ 'today' if d.date == today }} {{ 'past' if d.date < today }}">
+        <span class="wd">{{ d.date.strftime("%a") }}</span> <span class="d">{{ d.date.day }}</span>
+        <div class="cal-marks">
+            {% for kind in d.done %}<span class="cal-mark kind-{{ kind }}">{{ "climb" if kind == "climbing" else kind }}</span>{% endfor %}
+        </div>
+        {% for p in d.planned %}{{ plan_line(p, today) }}{% endfor %}
+    </a>
+    {% endfor %}
+</div>
+<div class="legend cal-legend">
+    <span class="cal-mark">done</span>
+    <span class="cal-mark ring">planned (click the ring to log it done)</span>
+</div>
+
+<!-- ── Training load + coach ── -->
+<div class="split">
+    <div>
+        <h2>Sessions per week <span class="n">12 wk</span></h2>
+        <div id="weekly" class="chart chart-short"></div>
+        <div class="legend">
+            {% for kind in ["hangboard", "climbing", "workout"] %}<span class="kind-{{ kind }}"><i></i>{{ kind }}</span>{% endfor %}
+        </div>
+    </div>
+    <div>
+        <h2>Coach {% if latest_rec %}<span class="n">{{ latest_rec.created_at.strftime("%b %d") }}</span>{% endif %}</h2>
+        <div class="coach-note">
+            {% if latest_rec %}
+            <div class="clamp" id="coach-note" data-md>{{ latest_rec.recommendation }}</div>
+            {% else %}
+            <p class="muted">No advice yet. Ask the coach what to do today and the answer will show up here.</p>
+            {% endif %}
+            <div class="actions">
+                {% set startable = training_today and training_today[0].prescription and not (training_today[0].session_id or training_today[0].journal_entry_id) %}
+                {% if startable %}
+                <a class="btn primary" href="/capture?plan={{ training_today[0].id }}">Start today's session</a>
+                {% endif %}
+                <a class="btn {{ 'primary' if not startable }}" href="/coach">{{ "Read more" if latest_rec else "Ask the coach" }}</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Recovery ── -->
+<h2>Soreness &amp; fatigue <span class="n">12 wk</span></h2>
+<p class="muted small">Brighter = more sore or tired.</p>
+<div id="wellness" class="chart chart-short"></div>
+
+<h2>Sleep</h2>
+<div id="sleep" class="chart chart-short"></div>
+
+<!-- ── Body ── -->
+<h2>Weight</h2>
+<div id="chart-weight" class="chart"></div>
+
+<div class="split-even">
+    <div>
+        <h2>Body fat</h2>
+        <div id="chart-fat" class="chart"></div>
+    </div>
+    <div>
+        <h2>Muscle mass</h2>
+        <div id="chart-muscle" class="chart"></div>
+    </div>
+</div>
+
 <!-- ── Renpho sync / import ── -->
 <details class="panel">
-    <summary>Renpho sync / import</summary>
-    <div class="sync-row" style="margin-top:0.75rem">
+    <summary>Renpho sync &amp; import</summary>
+    <div class="sync-row">
         <form method="post" action="/body/sync">
-            <button type="submit" {{ "disabled" if not creds_configured }}>⟳ Sync Renpho now</button>
+            <button type="submit" {{ "disabled" if not creds_configured }}>Sync Renpho now</button>
         </form>
-        <span class="muted">
+        <span class="muted small">
             {% if not creds_configured %}
-                Set RENPHO_EMAIL / RENPHO_PASSWORD in .env to enable cloud sync.
+                Set RENPHO_EMAIL / RENPHO_PASSWORD in .env to turn on cloud sync.
             {% elif sync_state %}
-                Last sync: {{ sync_state.last_synced_at.strftime("%b %d %H:%M") if sync_state.last_synced_at else "never" }}
+                Last sync {{ sync_state.last_synced_at.strftime("%b %d, %H:%M") if sync_state.last_synced_at else "never" }}
                 · {{ sync_state.last_status }}
             {% else %}
                 Never synced.
             {% endif %}
         </span>
     </div>
-    <div class="sync-row" style="margin-top:0.75rem">
+    <div class="sync-row">
         <form method="post" action="/body/import" enctype="multipart/form-data">
             <input type="file" name="file" accept=".csv" required>
-            <button type="submit">Import Renpho CSV</button>
+            <button type="submit">Import CSV</button>
         </form>
-        <span class="muted">Fallback: export CSV from the Renpho app and upload it here.</span>
+        <span class="muted small">If sync breaks, export a CSV from the Renpho app and upload it here.</span>
     </div>
 </details>
-
-<!-- ── Training load ── -->
-<h2>Sessions per week</h2>
-<div id="weekly" class="chart"></div>
-
-<h2>Wellness strip</h2>
-<p class="muted">Darker = more soreness / fatigue. Aligned by day, last 12 weeks.</p>
-<div id="wellness" class="chart" style="min-height:220px"></div>
-
-<h2>Sleep</h2>
-<div id="sleep" class="chart" style="min-height:260px"></div>
-
-<!-- ── Body trends ── -->
-<h2>Weight</h2>
-<div id="chart-weight" class="chart"></div>
-
-<h2>Body fat</h2>
-<div id="chart-fat" class="chart"></div>
-
-<h2>Muscle mass</h2>
-<div id="chart-muscle" class="chart"></div>
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/vendor/marked.min.js"></script>
 <script>
-const KIND_COLORS = { hangboard: "#6f8f2d", climbing: "#3f83cf", workout: "#b58a2f" };
+// ── Coach note: latest recommendation, minus any calendar-proposal block ──
+const note = document.getElementById("coach-note");
+if (note) {
+    const text = note.textContent.replace(/```calendar-proposal[\s\S]*?```/g, "").trim();
+    note.innerHTML = marked.parse(text, { breaks: true });
+}
+
+// ── Sparklines in the stat row ──
+(async () => {
+    const [peaks, weight, fat] = await Promise.all([
+        fetch("/api/trends/session-peaks").then(r => r.json()).then(d => d.peaks),
+        fetch("/api/metrics/series?metric=weight_kg").then(r => r.json()).then(d => d.points),
+        fetch("/api/metrics/series?metric=body_fat_pct").then(r => r.json()).then(d => d.points),
+    ]);
+    // Best-so-far peak: only ever goes up, which is what "all-time" means.
+    let best = 0;
+    const peakLine = peaks
+        .slice().sort((a, b) => a.started_at.localeCompare(b.started_at))
+        .map(p => (best = Math.max(best, p.peak_force_kg || 0)));
+    TJ.spark(document.getElementById("spark-peak"), peakLine, TJ.moss);
+    TJ.spark(document.getElementById("spark-weight"), weight.slice(-20).map(p => p.value), TJ.lake);
+    TJ.spark(document.getElementById("spark-fat"), fat.slice(-20).map(p => p.value), TJ.amber);
+})();
 
 // ── Training load charts (one fetch, gated on the first chart's visibility) ──
 TJ.whenVisible(document.getElementById("weekly"), async () => {
@@ -96,20 +198,33 @@ TJ.whenVisible(document.getElementById("weekly"), async () => {
 
     const weeklyEl = document.getElementById("weekly");
     if (!data.weekly.length) {
-        TJ.empty(weeklyEl, "No training logged yet.");
+        TJ.empty(weeklyEl, "Nothing logged in the last 12 weeks.");
     } else {
-        const weeks = [...new Set(data.weekly.map(r => r.week))].sort();
+        // Always show the last 12 weeks (Mon-aligned), empty weeks included.
+        const monday = new Date();
+        monday.setHours(0, 0, 0, 0);
+        monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+        const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const weeks = Array.from({ length: 12 }, (_, i) => {
+            const d = new Date(monday);
+            d.setDate(d.getDate() - (11 - i) * 7);
+            return iso(d);
+        });
+        const label = w => new Date(w + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
         const kinds = ["hangboard", "climbing", "workout"];
         const traces = kinds.map(kind => ({
-            type: "bar", name: kind, x: weeks,
-            y: weeks.map(w => (data.weekly.find(r => r.week === w && r.kind === kind) || {}).n || 0),
-            marker: { color: KIND_COLORS[kind], line: { color: TJ.surface, width: 2 } },
+            type: "bar", name: kind,
+            x: weeks.map(label),
+            y: weeks.map(w => (data.weekly.find(r => r.week.slice(0, 10) === w && r.kind === kind) || {}).n || 0),
+            marker: { color: TJ.kindColor[kind], cornerradius: 3, line: { color: TJ.surface, width: 2 } },
             hovertemplate: `${kind}: %{y}<extra></extra>`,
         }));
         Plotly.newPlot(weeklyEl, traces, TJ.layout({
             barmode: "stack",
-            xaxis: TJ.axis({ type: "category", title: "week" }),
-            yaxis: TJ.axis({ title: "sessions" }),
+            showlegend: false,
+            margin: { l: 30, r: 8, t: 8, b: 30 },
+            xaxis: TJ.axis({ type: "category", nticks: 6 }),
+            yaxis: TJ.axis({ dtick: 1 }),
         }), TJ.config);
     }
 
@@ -117,12 +232,12 @@ TJ.whenVisible(document.getElementById("weekly"), async () => {
     const wellEl = document.getElementById("wellness");
     const sleepEl = document.getElementById("sleep");
     if (!data.wellness.length) {
-        TJ.empty(wellEl, "No wellness check-ins yet — log one on the Journal page.");
-        TJ.empty(sleepEl, "No sleep data yet.");
+        TJ.empty(wellEl, 'No check-ins yet. Log one on the <a href="/journal">Journal</a> page.');
+        TJ.empty(sleepEl, "Sleep comes from your daily check-in.");
         return;
     }
     const days = data.wellness.map(w => w.log_date);
-    const ramp = [[0, "#3a2e14"], [1, "#c8703a"]];  // dark surface tone -> hot amber
+    const ramp = [[0, "#2c2312"], [0.5, "#8a5a2c"], [1, TJ.coral]];  // surface -> sandstone
     Plotly.newPlot(wellEl, [{
         type: "heatmap",
         x: days,
@@ -130,29 +245,29 @@ TJ.whenVisible(document.getElementById("weekly"), async () => {
         z: [data.wellness.map(w => w.fatigue), data.wellness.map(w => w.soreness)],
         zmin: 1, zmax: 5,
         colorscale: ramp,
-        xgap: 2, ygap: 2,
-        colorbar: { tickvals: [1, 3, 5], outlinewidth: 0, tickfont: { color: TJ.muted }, thickness: 12 },
+        xgap: 3, ygap: 3,
+        colorbar: { tickvals: [1, 3, 5], outlinewidth: 0, tickfont: { color: TJ.muted }, thickness: 10 },
         hovertemplate: "%{y} %{z}/5 · %{x}<extra></extra>",
     }], TJ.layout({
-        xaxis: TJ.axis({ type: "date", tickformat: "%b %d" }),
-        yaxis: TJ.axis(),
-        margin: { l: 80, r: 20, t: 10, b: 40 },
+        xaxis: TJ.axis({ type: "date", tickformat: "%b %d", showline: false }),
+        yaxis: TJ.axis({ showline: false }),
+        margin: { l: 70, r: 10, t: 8, b: 30 },
     }), TJ.config);
 
     // ── Sleep hours ──
     const withSleep = data.wellness.filter(w => w.sleep_hours != null);
-    if (!withSleep.length) { TJ.empty(sleepEl, "No sleep data yet."); return; }
+    if (!withSleep.length) { TJ.empty(sleepEl, "No sleep logged yet."); return; }
     Plotly.newPlot(sleepEl, [{
         x: withSleep.map(w => w.log_date),
         y: withSleep.map(w => w.sleep_hours),
         type: "bar",
-        marker: { color: "#3f83cf", line: { color: TJ.surface, width: 2 } },
+        marker: { color: TJ.lake, cornerradius: 3 },
         hovertemplate: "%{y}h · %{x}<extra></extra>",
     }], TJ.layout({
         xaxis: TJ.axis({ type: "date", tickformat: "%b %d" }),
         yaxis: TJ.axis({ title: "hours" }),
         showlegend: false,
-        margin: { l: 55, r: 20, t: 10, b: 40 },
+        margin: { l: 50, r: 10, t: 8, b: 30 },
     }), TJ.config);
 });
 
@@ -162,28 +277,28 @@ async function drawSeries(elId, metric, unit, color) {
     const res = await fetch(`/api/metrics/series?metric=${metric}`);
     const points = (await res.json()).points;
     if (!points.length) {
-        TJ.empty(el, "No data yet — sync Renpho or import a CSV.");
+        TJ.empty(el, "No data yet. Sync Renpho or import a CSV below.");
         return;
     }
     Plotly.newPlot(el, [{
         x: points.map(p => p.recorded_at),
         y: points.map(p => p.value),
         mode: "lines+markers",
-        line: { color, width: 2 },
-        marker: { size: 5, color },
+        line: { color, width: 2, shape: "spline", smoothing: 0.6 },
+        marker: { size: 5, color, line: { color: TJ.surface, width: 1.5 } },
         hovertemplate: `%{y:.1f} ${unit} · %{x|%b %d %Y}<extra></extra>`,
     }], TJ.layout({
         xaxis: TJ.axis({ type: "date" }),
         yaxis: TJ.axis({ title: unit }),
         showlegend: false,
-        margin: { l: 55, r: 20, t: 10, b: 40 },
+        margin: { l: 50, r: 10, t: 8, b: 30 },
     }), TJ.config);
 }
 
 for (const [elId, metric, unit, color] of [
-    ["chart-weight", "weight_kg", "kg", TJ.hero],
-    ["chart-fat", "body_fat_pct", "%", "#b58a2f"],
-    ["chart-muscle", "muscle_mass_kg", "kg", "#3f83cf"],
+    ["chart-weight", "weight_kg", "kg", TJ.lake],
+    ["chart-fat", "body_fat_pct", "%", TJ.amber],
+    ["chart-muscle", "muscle_mass_kg", "kg", TJ.moss],
 ]) {
     TJ.whenVisible(document.getElementById(elId), () => drawSeries(elId, metric, unit, color));
 }

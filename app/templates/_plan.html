@@ -1,0 +1,24 @@
+{# One planned item as a line inside a calendar / week-strip day cell.
+
+   The ring is the control: hollow = planned, click it to log the item as done
+   (filled). Clicking a done ring undoes it. Cells are links, so the ring is a
+   span handled by app.js rather than a nested button or form. #}
+{% macro plan_line(p, today) %}
+{%- set done = p.journal_entry_id or p.session_id -%}
+{%- set can_log = p.item_type != "rest" and p.plan_date <= today -%}
+{%- set go = p.prescription and not done -%}
+<div class="cal-plan kind-{{ p.item_type }}{{ ' done' if done }}{{ ' cal-plan-go' if go }}"
+     title="{{ (rx_summary(p.prescription) ~ ' — click to set up capture') if go else (p.details or '') }}"
+     {% if go %}onclick="event.preventDefault(); event.stopPropagation(); location.href='/capture?plan={{ p.id }}'"{% endif %}>
+    {%- if can_log and done %}
+    <span class="plan-ring" role="button" tabindex="0" title="Done. Click to undo."
+          data-plan-action="/plan/{{ p.id }}/undo"
+          data-confirm="{{ 'Mark as not done? The journal entry logged from it will be deleted.' if p.journal_entry_id else 'Mark as not done? The Tindeq session is kept.' }}"></span>
+    {%- elif can_log %}
+    <span class="plan-ring" role="button" tabindex="0" title="Mark done" data-plan-action="/plan/{{ p.id }}/done"></span>
+    {%- else %}
+    <span class="plan-ring"></span>
+    {%- endif %}
+    <span class="plan-title">{{ p.title }}</span>
+</div>
+{% endmacro %}

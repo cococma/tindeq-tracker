@@ -20,6 +20,7 @@ from bleak import BleakClient
 
 from app.constants import BASELINE_DEFAULTS, BASELINE_EXERCISES, TIMER_EXERCISES
 from app.db import get_db_connection
+from app.repos import plan as plan_repo
 from app.repos.tindeq import (
     close_session, create_session, insert_measurements_batch, save_baseline,
 )
@@ -218,7 +219,10 @@ class CaptureManager:
     def _create_session_row(self, cfg) -> int:
         conn = get_db_connection()
         try:
-            return create_session(conn, cfg)
+            session_id = create_session(conn, cfg)
+            if cfg.get("plan_item_id"):
+                plan_repo.link_session(conn, cfg["plan_item_id"], session_id)
+            return session_id
         finally:
             conn.close()
 

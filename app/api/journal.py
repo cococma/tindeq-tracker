@@ -93,7 +93,7 @@ def new_entry(request: Request, type: str = "note", date_: str = Query("", alias
     return render(
         request, "entry_form.html",
         entry=None, today=date_ or date.today().isoformat(),
-        preselect_type=type if type in ("climbing", "workout", "note") else "note",
+        preselect_type=type if type in ("climbing", "workout", "hangboard", "note") else "note",
         next=safe_next(next, fallback="/journal"),
         climb_styles=CLIMB_STYLES, disciplines=DISCIPLINES, workout_types=WORKOUT_TYPES,
         active="journal",
@@ -173,7 +173,7 @@ def load_summary(days: int = 84, conn=Depends(db)):
                   WHERE started_at >= NOW() - make_interval(days => %s)
                 UNION ALL
                 SELECT entry_date, entry_type FROM journal_entries
-                  WHERE entry_date >= CURRENT_DATE - %s AND entry_type IN ('climbing', 'workout')
+                  WHERE entry_date >= CURRENT_DATE - %s AND entry_type IN ('climbing', 'workout', 'hangboard')
             )
             SELECT date_trunc('week', d)::date AS week, kind, COUNT(*) AS n
             FROM acts GROUP BY 1, 2 ORDER BY 1

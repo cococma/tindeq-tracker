@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Trends · TrainingJournal{% endblock %}
-{% block content %}
-<h1>Strength Trends</h1>
-<p class="muted">Grip is encoded by color, hand by line style (solid = right, dashed = left).</p>
+{% block heading %}
+<h1 class="page-title">Strength trends</h1>
+<p class="page-sub">Colour shows the grip. Line style shows the hand: solid is right, dashed is left.</p>
+{% endblock %}
 
+{% block content %}
 <h2>Session peak force</h2>
 <div id="peaks" class="chart"></div>
 
@@ -34,7 +36,7 @@ function seriesBy(rows, xKey, yKey) {
             mode: "lines+markers",
             name: `${TJ.gripLabel[grip] || grip} · ${hand}`,
             line: { color: TJ.gripColor[grip] || TJ.hero, width: 2, dash: TJ.handDash[hand] || "solid" },
-            marker: { size: 8, color: TJ.gripColor[grip] || TJ.hero },
+            marker: { size: 7, color: TJ.gripColor[grip] || TJ.hero, line: { color: TJ.surface, width: 1.5 } },
             hovertemplate: "%{y:.1f} · %{x|%b %d %Y}<extra>" + (TJ.gripLabel[grip] || grip) + " · " + hand + "</extra>",
         });
     }
@@ -63,11 +65,11 @@ function drawOrEmpty(elId, traces, yTitle, emptyMsg) {
 
     const mvc = baselines.filter(b => b.test_type === "mvc_test" || b.test_type === "mvc");
     drawOrEmpty("mvc", seriesBy(mvc, "tested_at", "peak_force_kg"), "kg",
-        "No MVC tests yet — record one from the Capture page.");
+        "No MVC tests yet. Record one from the Capture page.");
 
     const rfd = baselines.filter(b => b.test_type === "rfd_test" || b.test_type === "rfd");
     drawOrEmpty("rfd", seriesBy(rfd, "tested_at", "rfd_kg_per_s"), "kg/s",
-        "No RFD tests yet — record one from the Capture page.");
+        "No RFD tests yet. Record one from the Capture page.");
 })();
 </script>
 {% endblock %}

@@ -128,8 +128,13 @@ def _hangboard(conn, days):
         GROUP BY s.id
         ORDER BY s.started_at
     """, (days,))
+    logged = _q(conn, """
+        SELECT entry_date, title, notes FROM journal_entries
+        WHERE entry_type = 'hangboard' AND entry_date >= CURRENT_DATE - %s
+        ORDER BY entry_date, id
+    """, (days,))
     lines = [f"## Hangboard sessions (last {days} days)"]
-    if not rows:
+    if not rows and not logged:
         lines.append("- None.")
     for r in rows:
         proto = ""
@@ -140,7 +145,14 @@ def _hangboard(conn, days):
         if r["notes"]:
             line += f" Notes: {r['notes']}"
         lines.append(line)
-    return "\n".join(lines), rows
+    if logged:
+        lines.append("Logged without Tindeq data (done as planned, no force numbers):")
+        for r in logged:
+            line = f"- {r['entry_date']}: {r['title'] or 'hangboard'}"
+            if r["notes"]:
+                line += f" — {' '.join(r['notes'].split())}"
+            lines.append(line)
+    return "\n".join(lines), {"captured": rows, "logged": logged}
 
 
 def _climbing(conn, days):
@@ -246,7 +258,7 @@ def _load_summary(conn):
               WHERE started_at >= NOW() - INTERVAL '42 days'
             UNION ALL
             SELECT e.entry_date, e.entry_type FROM journal_entries e
-              WHERE e.entry_date >= CURRENT_DATE - 42 AND e.entry_type IN ('climbing', 'workout')
+              WHERE e.entry_date >= CURRENT_DATE - 42 AND e.entry_type IN ('climbing', 'workout', 'hangboard')
         )
         SELECT date_trunc('week', d)::date AS week, kind, COUNT(*) AS n
         FROM acts GROUP BY 1, 2 ORDER BY 1
@@ -255,7 +267,7 @@ def _load_summary(conn):
         SELECT DISTINCT d FROM (
             SELECT started_at::date AS d FROM sessions
             UNION
-            SELECT entry_date FROM journal_entries WHERE entry_type IN ('climbing', 'workout')
+            SELECT entry_date FROM journal_entries WHERE entry_type IN ('climbing', 'workout', 'hangboard')
         ) t
         WHERE d >= CURRENT_DATE - 21
         ORDER BY d

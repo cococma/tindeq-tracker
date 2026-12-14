@@ -79,6 +79,7 @@ function buildConfig(hand) {
         no_record: $("no_record").checked,
         notes: $("notes").value.trim() || null,
         set_rest_s: 180,
+        plan_item_id: window.PLAN_ITEM_ID || null,
     };
     if (TIMER_EXERCISES.includes(ex)) {
         const d = window.EXERCISE_DEFAULTS[ex];
@@ -142,11 +143,12 @@ async function startSession(cfg) {
     $("force-now").firstChild.textContent = "0.0";
     $("force-peak").firstChild.textContent = "0.0";
     $("phase").textContent = "READY";
+    $("phase").classList.remove("active");
     $("countdown").textContent = "";
     $("progress").textContent = "";
     $("live-header").textContent =
-        `${cfg.exercise_type.replace(/_/g, " ").toUpperCase()} · ${cfg.grip_type.replace(/_/g, " ")}` +
-        ` · ${cfg.edge_depth_mm}mm · ${cfg.hand} hand` + (cfg.no_record ? " · NOT RECORDING" : "");
+        `${cfg.exercise_type.replace(/_/g, " ").replace(/^./, c => c.toUpperCase())} · ${cfg.grip_type.replace(/_/g, " ")}` +
+        ` · ${cfg.edge_depth_mm}mm · ${cfg.hand} hand` + (cfg.no_record ? " · not recording" : "");
     initChart(cfg.target_weight_kg);
 
     openSocket();
@@ -184,7 +186,7 @@ function handleMessage(msg) {
         }
         case "phase":
             $("phase").textContent = msg.phase;
-            $("phase").style.color = ["HANG", "PULL"].includes(msg.phase) ? "#8aaa3a" : "#d4b896";
+            $("phase").classList.toggle("active", ["HANG", "PULL"].includes(msg.phase));
             $("countdown").textContent = msg.countdown > 0 ? `${msg.countdown}s` : "";
             $("progress").textContent = msg.total_reps
                 ? `REP ${msg.rep}/${msg.total_reps} · SET ${msg.set}/${msg.total_sets}`
@@ -211,7 +213,7 @@ function showResult(msg) {
     if (handQueue.length) {
         const next = handQueue[0];
         nextBtn.hidden = false;
-        nextBtn.textContent = `▶  START ${next.toUpperCase()} HAND`;
+        nextBtn.textContent = `Start ${next} hand`;
     } else {
         nextBtn.hidden = true;
     }

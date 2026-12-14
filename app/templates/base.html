@@ -4,22 +4,41 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}TrainingJournal{% endblock %}</title>
-    <link rel="stylesheet" href="/static/style.css?v=4">
+    <link rel="stylesheet" href="/static/style.css?v=8">
     <!-- Vendored locally so the app works with no internet connection. -->
     <script src="/static/vendor/plotly.min.js" charset="utf-8"></script>
     <script src="/static/vendor/htmx.min.js"></script>
-    <script src="/static/charts.js?v=2"></script>
+    <script src="/static/charts.js?v=4"></script>
+    <script src="/static/app.js?v=1" defer></script>
 </head>
 <body>
-<nav>
-    <span class="brand">TRAINING JOURNAL</span>
-    <a class="navlink {{ 'active' if active == 'dashboard' }}" href="/">Dashboard</a>
-    <a class="navlink {{ 'active' if active == 'capture' }}" href="/capture">Capture</a>
-    <a class="navlink {{ 'active' if active == 'journal' }}" href="/journal">Journal</a>
-    <a class="navlink {{ 'active' if active == 'calendar' }}" href="/calendar">Calendar</a>
-    <a class="navlink {{ 'active' if active == 'trends' }}" href="/trends">Trends</a>
-    <a class="navlink {{ 'active' if active == 'coach' }}" href="/coach">Coach</a>
-</nav>
+<header class="hero">
+    {# Contour lines, drawn once and reused on every page. #}
+    <svg class="topo" viewBox="0 0 900 260" preserveAspectRatio="xMaxYMin slice" fill="none" stroke="#5a4626" stroke-width="1" aria-hidden="true">
+        <path d="M120 260 C 170 190, 260 150, 360 160 S 560 100, 900 120"/>
+        <path d="M170 260 C 215 205, 285 180, 375 186 S 575 135, 900 152"/>
+        <path d="M225 260 C 260 222, 315 208, 392 212 S 590 172, 900 186"/>
+        <path d="M290 260 C 315 240, 350 234, 410 238 S 605 210, 900 222"/>
+        <path d="M60 260 C 110 160, 230 110, 345 126 S 545 62, 900 84"/>
+        <path d="M0 250 C 50 135, 200 70, 330 90 S 530 22, 900 46"/>
+        <path d="M560 0 C 590 34, 660 54, 730 46 S 850 14, 900 6"/>
+        <path d="M610 0 C 640 18, 690 28, 745 22 S 850 2, 880 0"/>
+        <ellipse cx="560" cy="150" rx="46" ry="16" transform="rotate(-10 560 150)"/>
+        <ellipse cx="560" cy="150" rx="24" ry="8" transform="rotate(-10 560 150)"/>
+    </svg>
+    <div class="hero-inner">
+        <nav>
+            <a class="brand" href="/"><span class="brand-mark">TJ</span>TRAINING JOURNAL</a>
+            <a class="navlink {{ 'active' if active == 'dashboard' }}" href="/">Dashboard</a>
+            <a class="navlink {{ 'active' if active == 'capture' }}" href="/capture">Capture</a>
+            <a class="navlink {{ 'active' if active == 'journal' }}" href="/journal">Journal</a>
+            <a class="navlink {{ 'active' if active == 'calendar' }}" href="/calendar">Calendar</a>
+            <a class="navlink {{ 'active' if active == 'trends' }}" href="/trends">Trends</a>
+            <a class="navlink {{ 'active' if active == 'coach' }}" href="/coach">Coach</a>
+        </nav>
+        {% block heading %}{% endblock %}
+    </div>
+</header>
 <main>
 {% block content %}{% endblock %}
 </main>
